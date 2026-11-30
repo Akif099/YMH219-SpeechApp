@@ -10,10 +10,25 @@ namespace SpeechApp
         private SpeechRecognitionEngine? motor;
 
         public event Action<string>? MetinTanindi;     // tanınan cümle
-        public event Action<int>? SesSeviyesi;         // 0-100, mikrofonun aldığı ses düzeyi
         public event Action<string>? Hata;
 
         public bool Dinliyor { get; private set; }
+
+        // Mikrofonun o anki ses düzeyi (0-100). Form bunu bir Timer ile düzenli olarak okur.
+        public int AnlikSesSeviyesi
+        {
+            get
+            {
+                try
+                {
+                    return Dinliyor && motor != null ? motor.AudioLevel : 0;
+                }
+                catch (InvalidOperationException)
+                {
+                    return 0;   // motor durdurulurken okunursa
+                }
+            }
+        }
 
         // Bilgisayarda yüklü tanıyıcıların dilleri (ör. "en-US")
         public static List<string> YukluDiller()
@@ -46,7 +61,6 @@ namespace SpeechApp
                 if (!string.IsNullOrWhiteSpace(e.Result.Text))
                     MetinTanindi?.Invoke(e.Result.Text);
             };
-            motor.AudioLevelUpdated += (s, e) => SesSeviyesi?.Invoke(e.AudioLevel);
             motor.RecognizeCompleted += (s, e) =>
             {
                 if (e.Error != null)
@@ -77,7 +91,6 @@ namespace SpeechApp
 
             motor.RecognizeAsyncCancel();
             Dinliyor = false;
-            SesSeviyesi?.Invoke(0);
         }
 
         public void Dispose()

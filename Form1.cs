@@ -4,6 +4,7 @@ namespace SpeechApp
     {
         private SesliOkuyucu? okuyucu;
         private readonly KonusmaTaniyici taniyici = new KonusmaTaniyici();
+        private readonly System.Windows.Forms.Timer seviyeTimer = new System.Windows.Forms.Timer();
 
         public Form1()
         {
@@ -28,7 +29,10 @@ namespace SpeechApp
 
             // Tanıyıcının olayları arka plan iş parçacığından gelir -> UIdeCalistir ile arayüze aktarılır
             taniyici.MetinTanindi += metin => UIdeCalistir(() => MetinEkle(metin));
-            taniyici.SesSeviyesi += seviye => UIdeCalistir(() => prgSes.Value = Math.Clamp(seviye, 0, 100));
+
+            // Mikrofon ses düzeyini saniyede 10 kez okuyup çubukta göster
+            seviyeTimer.Interval = 100;
+            seviyeTimer.Tick += (s, e) => SesCubugunuGuncelle(taniyici.AnlikSesSeviyesi);
             taniyici.Hata += mesaj => UIdeCalistir(() =>
             {
                 SttDurumunuGuncelle();
@@ -211,8 +215,37 @@ namespace SpeechApp
             cmbDil.Enabled = !dinliyor;
             lblSttDurum.Text = dinliyor ? "● Dinleniyor... (konuşun)" : "● Dinlemiyor";
             lblSttDurum.ForeColor = dinliyor ? Color.ForestGreen : Color.Gray;
-            if (!dinliyor)
-                prgSes.Value = 0;
+
+            if (dinliyor)
+            {
+                seviyeTimer.Start();
+            }
+            else
+            {
+                seviyeTimer.Stop();
+                SesCubugunuGuncelle(0);
+            }
+        }
+
+        private void SesCubugunuGuncelle(int seviye)
+        {
+            // Normal konuşmada düzey genelde düşük gelir; çubukta görünsün diye 3 katına çıkarıyoruz
+            int deger = Math.Clamp(seviye * 3, 0, 100);
+
+            // Windows ilerleme çubuğu artışları yavaş animasyonla gösterir ve hızlı değişimleri yutar.
+            // Önce bir fazlasına sonra asıl değere ayarlamak animasyonu atlatıp anında gösterir.
+            if (deger < 100)
+            {
+                prgSes.Value = deger + 1;
+                prgSes.Value = deger;
+            }
+            else
+            {
+                prgSes.Maximum = 101;
+                prgSes.Value = 101;
+                prgSes.Value = 100;
+                prgSes.Maximum = 100;
+            }
         }
 
         // ---- Yardımcılar ----
@@ -229,6 +262,8 @@ namespace SpeechApp
 
         private void Form1_FormClosing(object? sender, FormClosingEventArgs e)
         {
+            seviyeTimer.Stop();
+            seviyeTimer.Dispose();
             taniyici.Dispose();
             okuyucu?.Dispose();
         }
